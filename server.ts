@@ -8,14 +8,21 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY || "",
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    }
+function getAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  console.log("GEMINI_API_KEY configuration status:", apiKey ? `Present (length: ${apiKey.length})` : "Missing");
+  if (!apiKey) {
+    throw new Error("La clave API de Gemini (GEMINI_API_KEY) no está configurada en las variables de entorno de este servidor.");
   }
-});
+  return new GoogleGenAI({
+    apiKey: apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      }
+    }
+  });
+}
 
 app.use(express.json());
 
@@ -54,7 +61,8 @@ app.post("/webhook", async (req, res) => {
 
       try {
         // Generate AI response
-        const chat = ai.chats.create({ 
+        const aiInstance = getAiClient();
+        const chat = aiInstance.chats.create({ 
           model: "gemini-3.5-flash", 
           config: { systemInstruction: SYSTEM_INSTRUCTION } 
         });
@@ -127,11 +135,11 @@ app.post("/api/chat", async (req, res) => {
   try {
     const { message, history } = req.body;
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(500).json({ error: "Gemini API key is not configured." });
-    }
+    console.log("Iniciando solicitud /api/chat. Mensaje recibido:", message);
+    
+    const aiInstance = getAiClient();
 
-    const chat = ai.chats.create({
+    const chat = aiInstance.chats.create({
       model: "gemini-3.5-flash",
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -139,11 +147,16 @@ app.post("/api/chat", async (req, res) => {
       history: history || [],
     });
 
+    console.log("Enviando mensaje a la API de Gemini...");
     const result = await chat.sendMessage({ message });
+    console.log("Respuesta recibida correctamente de Gemini.");
     res.json({ text: result.text });
   } catch (error: any) {
-    console.error("Chat error:", error);
-    res.status(500).json({ error: error.message || "An error occurred during the chat." });
+    console.error("Error de chat:", error);
+    res.status(500).json({ 
+      error: error.message || "Ocurrió un error inesperado al procesar el chat.",
+      details: error.stack || String(error)
+    });
   }
 });
 
