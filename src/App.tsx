@@ -46,6 +46,13 @@ export default function App() {
         body: JSON.stringify({ message: textToSend, history }),
       });
 
+      const contentType = response.headers.get('content-type');
+      if (!response.ok || !contentType || !contentType.includes('application/json')) {
+        const errorText = await response.text();
+        console.error(`Request failed. Status: ${response.status}, Content-Type: ${contentType}, Body:`, errorText);
+        throw new Error(`API error (${response.status}): ${errorText.substring(0, 150)}`);
+      }
+
       const data = await response.json();
       if (data.error) throw new Error(data.error);
 
